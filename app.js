@@ -84,11 +84,6 @@ function suggestion(exId) {
   if (l.ok && ex.timeBased) return { w: +l.w + 5, why: `Tenu ${num(l.w)} s la dernière fois, vise 5 secondes de plus.` };
   return { w: +l.w, why: `Même charge que la dernière fois (${num(l.w)} ${ex.timeBased ? 's' : 'kg'}) jusqu'à réussir toutes les répétitions.` };
 }
-function nextPlannedDate(from = new Date()) {
-  if (!S.plan.days.length) return null;
-  for (let i = 0; i < 8; i++) { const d = addDays(from, i); if (S.plan.days.includes(d.getDay())) return d; }
-  return null;
-}
 function weekStart(d) { const x = new Date(d); const w = (x.getDay() + 6) % 7; x.setDate(x.getDate() - w); x.setHours(0, 0, 0, 0); return x; }
 
 /* ---------- Courses ---------- */
@@ -130,7 +125,7 @@ const BADGES = [
   ['st7', 'Une semaine', 'Sept journées réussies de suite'],
   ['st14', 'Deux semaines', 'Quatorze journées de suite'],
   ['st30', 'Un mois', 'Trente journées de suite'],
-  ['wk', 'Semaine complète', 'Toutes les séances prévues d\'une semaine'],
+  ['wk', 'Semaine complète', 'Au moins 2 séances dans la même semaine'],
   ['up', 'Plus fort', 'Première augmentation de charge'],
   ['ml', 'Bien noté', '7 jours avec les 3 repas notés'],
   ['sh', 'Courses prêtes', 'Première liste de courses terminée'],
@@ -143,7 +138,7 @@ function checkBadges(photoCount = null) {
     st3: st >= 3, st7: st >= 7, st14: st >= 14, st30: st >= 30,
     up: S.logs.some((l, i) => Object.entries(l.ex).some(([id, e]) => { for (let j = i - 1; j >= 0; j--) { const p = S.logs[j].ex[id]; if (p && p.w !== '') return +e.w > +p.w; } return false; })),
     ml: Object.values(S.days).filter(d => MEALS.every(([m]) => d.m[m])).length >= 7,
-    wk: (() => { const per = {}; S.logs.forEach(l => { const k = dkey(weekStart(parseKey(l.d))); per[k] = (per[k] || 0) + 1; }); return S.plan.days.length > 0 && Object.values(per).some(c => c >= S.plan.days.length); })(),
+    wk: (() => { const per = {}; S.logs.forEach(l => { const k = dkey(weekStart(parseKey(l.d))); per[k] = (per[k] || 0) + 1; }); return Object.values(per).some(c => c >= 2); })(),
     sh: !!S.shopDone, ph: photoCount != null ? photoCount > 0 : !!S.badges.ph
   };
   const fresh = [];
@@ -184,12 +179,9 @@ function render() {
 /* ---------- Aujourd'hui ---------- */
 function vToday() {
   const k = today(), d = day(k), st = streak(), now = new Date();
-  const planned = S.plan.days.includes(now.getDay());
-  const nxt = nextPlannedDate(addDays(now, 1));
   let sess;
   if (d.s) sess = `<div class="row ok">${ic('check')}<div><b>Séance ${d.s} faite</b><small>Bien joué, récupère bien.</small></div></div>`;
-  else if (planned) sess = `<div class="row"><div><b>${SESSIONS[S.next].name} prévue à ${S.plan.time}</b><small>${SESSIONS[S.next].focus} · environ ${S.plan.dur} min</small></div></div><button class="btn big" data-start>${ic('play')}Commencer</button>`;
-  else sess = `<div class="row"><div><b>Jour de repos</b><small>${nxt ? 'Prochaine séance ' + DAYS[nxt.getDay()] + ' à ' + S.plan.time : 'Choisis tes jours de séance dans les réglages'}</small></div></div><button class="btn ghost" data-start>Faire une séance quand même</button>`;
+  else sess = `<div class="row"><div><b>Prochaine : ${SESSIONS[S.next].name}</b><small>${SESSIONS[S.next].focus} · environ 1 h. Tes créneaux sont dans ton planning.</small></div></div><button class="btn big" data-start>${ic('play')}Commencer</button>`;
   const ok = dayDone(k);
   return `
   <header class="top"><div><small>${cap(longDate(now))}</small><h1>Aujourd'hui</h1></div>
@@ -218,14 +210,13 @@ function bToday(m) {
 
 /* ---------- Muscu ---------- */
 function vMuscu() {
-  const nxt = nextPlannedDate();
   const hist = S.logs.slice(-6).reverse();
   return `
-  <header class="top"><div><small>${S.plan.days.length} séances par semaine</small><h1>Muscu</h1></div></header>
+  <header class="top"><div><small>2 à 3 séances par semaine</small><h1>Muscu</h1></div></header>
   <section class="card hero">
     <small>Prochaine séance</small>
     <h2>${SESSIONS[S.next].name} · ${SESSIONS[S.next].focus}</h2>
-    <p>${nxt ? cap(dkey(nxt) === today() ? 'aujourd\'hui' : DAYS[nxt.getDay()]) + ' à ' + S.plan.time : 'Pas de jour choisi'} · environ ${S.plan.dur} min</p>
+    <p>Environ 1 h, échauffement compris. Les jours et heures se choisissent dans ton planning.</p>
     <button class="btn big light" data-start="${S.next}">${ic('play')}Commencer la séance</button>
   </section>
   ${Object.entries(SESSIONS).map(([k, s]) => `
@@ -464,42 +455,17 @@ async function drawPhotos() {
 function vReglages() {
   return `
   <header class="top"><div><small>Tout reste sur ton téléphone</small><h1>Réglages</h1></div></header>
-  <section class="card"><h2>Mes séances</h2>
-    <p class="muted">Choisis 2 ou 3 jours, avec au moins un jour de repos entre deux séances si possible.</p>
-    <div class="wdays">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button data-day="${d}" class="${S.plan.days.includes(d) ? 'on' : ''}">${DAYS[d].slice(0, 3)}</button>`).join('')}</div>
-    <div class="form">
-      <label>Heure<input type="time" id="pTime" value="${esc(S.plan.time)}"></label>
-      <label>Durée<select id="pDur">${[60, 75, 90].map(v => `<option value="${v}" ${S.plan.dur === v ? 'selected' : ''}>${v} min</option>`).join('')}</select></label>
-      <label class="full">Lieu<input type="text" id="pPlace" value="${esc(S.plan.place)}"></label>
-    </div>
-  </section>
-  <section class="card"><h2>Envoyer au planning</h2>
-    <p class="muted">Crée tes séances des 8 prochaines semaines dans ton planning, avec la catégorie Sport.</p>
-    <button class="btn" data-exp="planning">${ic('share')}Fichier pour mon planning</button>
-    <ol class="small">
-      <li>Envoie le fichier sur ton PC (mail à toi-même, OneDrive, WhatsApp Web…).</li>
-      <li>Dans ton planning : Nouveau, puis Données, puis Restaurer une sauvegarde, et choisis ce fichier.</li>
-      <li>Tes tâches et événements existants ne sont pas touchés, et un même fichier importé deux fois ne crée pas de doublons.</li>
-    </ol>
-    <p class="muted">Si tu changes d'horaire : dans ton planning, ouvre une séance et supprime toute la série, puis réimporte un nouveau fichier.</p>
-    <button class="btn ghost" data-exp="ics">${ic('cal')}Ajouter au Calendrier de l'iPhone</button>
+  <section class="card"><h2>Mes séances dans le planning</h2>
+    <p class="muted">Les jours et heures de muscu se choisissent dans ton planning sur PC : Nouveau, puis Planifier ma muscu. Il trouve les créneaux libres en évitant tes cours et tes examens. Ici, tu lances simplement la séance quand tu es à la salle.</p>
   </section>
   <section class="card"><h2>Sauvegarde</h2>
     <p class="muted">Pense à faire une sauvegarde de temps en temps (les photos ne sont pas incluses).</p>
     <div class="btns"><button class="btn ghost" data-exp="backup">Sauvegarder</button><label class="btn ghost">Restaurer<input type="file" accept=".json,application/json" id="fRestore" hidden></label></div>
     <button class="link danger" data-reset>Tout effacer</button>
   </section>
-  <p class="hint center">Appli Forme · version 1</p>`;
+  <p class="hint center">Appli Forme · version 2</p>`;
 }
 function bReglages(m) {
-  m.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
-    const d = +b.dataset.day; S.plan.days = S.plan.days.includes(d) ? S.plan.days.filter(x => x !== d) : [...S.plan.days, d];
-    if (S.plan.days.length > 3) toast('Plus de 3 séances, c\'est beaucoup pour commencer.');
-    save(); render();
-  });
-  $('#pTime').onchange = e => { S.plan.time = e.target.value || '18:00'; save(); };
-  $('#pDur').onchange = e => { S.plan.dur = +e.target.value; save(); };
-  $('#pPlace').onchange = e => { S.plan.place = e.target.value.trim(); save(); };
   m.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => exportFile(b.dataset.exp));
   $('#fRestore').onchange = async e => {
     try { const o = JSON.parse(await e.target.files[0].text()); if (!o || o.v !== 1 || !o.days) throw 0; S = Object.assign(DEFAULT(), o); save(); render(); toast('Sauvegarde restaurée.'); }
@@ -508,37 +474,8 @@ function bReglages(m) {
   };
   m.querySelector('[data-reset]').onclick = () => { if (confirm('Effacer toutes tes données ? (les photos restent)')) { S = DEFAULT(); save(); go('today'); } };
 }
-function plannedSessions(weeks = 8) {
-  const out = []; let k = S.active ? S.active.s : S.next;
-  const now = new Date(); const [hh, mm] = S.plan.time.split(':').map(Number);
-  for (let i = 0; i < weeks * 7; i++) {
-    const d = addDays(now, i); if (!S.plan.days.includes(d.getDay())) continue;
-    if (i === 0 && day(dkey(d)).s) continue;
-    const s = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm), e = new Date(s.getTime() + S.plan.dur * 60000);
-    if (e < now) continue;
-    out.push({ s, e, k }); k = k === 'A' ? 'B' : 'A';
-  }
-  return out;
-}
-const loc = d => dkey(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-const icsDate = d => dkey(d).replace(/-/g, '') + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00';
-async function exportFile(kind) {
-  let name, text, type;
-  const list = plannedSessions();
-  if ((kind === 'planning' || kind === 'ics') && !list.length) { toast('Choisis d\'abord tes jours de séance.'); return; }
-  if (kind === 'planning') {
-    // Même format que la sauvegarde du planning : il fusionne les événements et ignore les identifiants déjà présents.
-    text = JSON.stringify({ app: 'appli-forme', tasks: [], custom: list.map(x => ({ id: 'fx' + loc(x.s).replace(/\D/g, ''), k: 'sport', s: loc(x.s), e: loc(x.e), t: 'Muscu · ' + SESSIONS[x.k].name, l: S.plan.place || undefined, sid: 'appli-forme' })) }, null, 1);
-    name = 'seances-muscu-planning.json'; type = 'application/json';
-  } else if (kind === 'ics') {
-    const stamp = icsDate(new Date());
-    text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Appli Forme//FR', 'CALSCALE:GREGORIAN',
-      ...list.flatMap(x => ['BEGIN:VEVENT', 'UID:fx' + icsDate(x.s) + '@appli-forme', 'DTSTAMP:' + stamp, 'DTSTART:' + icsDate(x.s), 'DTEND:' + icsDate(x.e), 'SUMMARY:Muscu · ' + SESSIONS[x.k].name, S.plan.place ? 'LOCATION:' + S.plan.place.replace(/[,;\\]/g, m => '\\' + m) : '', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Séance de muscu', 'TRIGGER:-PT30M', 'END:VALARM', 'END:VEVENT'].filter(Boolean)),
-      'END:VCALENDAR'].join('\r\n');
-    name = 'seances-muscu.ics'; type = 'text/calendar';
-  } else {
-    text = JSON.stringify(S); name = 'appli-forme-sauvegarde-' + today() + '.json'; type = 'application/json';
-  }
+async function exportFile() {
+  const name = 'appli-forme-sauvegarde-' + today() + '.json', type = 'application/json', text = JSON.stringify(S);
   const file = new File([text], name, { type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }

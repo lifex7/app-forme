@@ -7,7 +7,7 @@ Appli iPhone pour mieux manger et reprendre la muscu, sans prise de tête.
 - Recettes : zéro compétence, 15 min max, avec le prix par portion
 - Courses : liste générée automatiquement, budget de 200 € par mois
 - Progrès : série de jours, badges, graphique, photos (stockées seulement sur le téléphone)
-- Synchro planning : export des séances vers le planning (Restaurer une sauvegarde) ou le Calendrier de l'iPhone
+- Séances planifiées depuis le planning sur PC (Nouveau, Planifier ma muscu)
 
 ## Installer sur iPhone
 
